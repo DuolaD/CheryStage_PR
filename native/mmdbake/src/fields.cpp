@@ -4,8 +4,6 @@
 #include "fields.h"
 #include "stream_io.h"
 
-#include <Saba/Base/UnicodeUtil.h>
-
 #include <btBulletDynamicsCommon.h>
 
 #include <glm/glm.hpp>
@@ -187,8 +185,7 @@ namespace
 
 bool Load(const std::string& path, float scale)
 {
-    std::wstring w; saba::TryToWString(path, w);
-    g_fp = _wfopen(w.c_str(), L"rb");
+    g_fp = streamio::OpenFile(path, "rb");
     char magic[8]; uint32_t ver = 0, n = 0; int32_t first = 0;
     auto rd = [](void* d, size_t sz) { return streamio::Read(d, sz, 1, g_fp) == 1; };
     if (!g_fp || streamio::Read(magic, 1, 8, g_fp) != 8 || std::memcmp(magic, "MMDFILD1", 8) != 0

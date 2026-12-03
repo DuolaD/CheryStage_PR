@@ -61,12 +61,6 @@ namespace
     // Bullet space = MMD space = Blender with Y/Z swapped (a reflection, so rotations are conjugated)
     const glm::mat3 P(glm::vec3(1, 0, 0), glm::vec3(0, 0, 1), glm::vec3(0, 1, 0));
 
-    FILE* OpenW(const std::string& path, const wchar_t* mode)
-    {
-        std::wstring w; saba::TryToWString(path, w);
-        return _wfopen(w.c_str(), mode);
-    }
-
     template <class T> bool Rd(FILE* f, T& v) { return streamio::Read(&v, sizeof(T), 1, f) == 1; }
 
     glm::mat4 RT(const float* v, float invScale, const glm::mat3& A, const glm::mat3& At)
@@ -134,7 +128,7 @@ namespace
 
     bool ReadPoseHeader(SModel& m)
     {
-        m.pin = OpenW(m.posePath, L"rb");
+        m.pin = streamio::OpenFile(m.posePath, "rb");
         char magic[8]; uint32_t ver = 0;
         if (!m.pin || streamio::Read(magic, 1, 8, m.pin) != 8 || std::memcmp(magic, "MMDPOSE1", 8) != 0
             || !Rd(m.pin, ver) || !Rd(m.pin, m.pNb) || !Rd(m.pin, m.pNf) || !Rd(m.pin, m.first) || ver != 2)
@@ -242,7 +236,7 @@ namespace
     bool LoadColliders(const std::string& path, std::vector<Collider>& out, FILE*& fp,
                        uint32_t& nc, uint32_t& nf, int32_t& first, float invScale)
     {
-        fp = OpenW(path, L"rb");
+        fp = streamio::OpenFile(path, "rb");
         char magic[8]; uint32_t ver = 0;
         if (!fp || streamio::Read(magic, 1, 8, fp) != 8 || std::memcmp(magic, "MMDCOLL1", 8) != 0
             || !Rd(fp, ver) || !Rd(fp, nc) || !Rd(fp, nf) || !Rd(fp, first) || ver != 1)
@@ -324,7 +318,7 @@ int RunScene(const std::string& specPath, int warmup, int settle, float fps, int
     std::string collPath, fieldsPath = fieldsArg;
     bool interModel = false, ground = true;
     {
-        FILE* f = OpenW(specPath, L"rb");
+        FILE* f = streamio::OpenFile(specPath, "rb");
         if (!f) { std::fprintf(stderr, "ERROR: cannot open scene spec: %s\n", specPath.c_str()); return 1; }
         std::string text; char buf[4096]; size_t n;
         while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
@@ -445,7 +439,7 @@ int RunScene(const std::string& specPath, int warmup, int settle, float fps, int
 
     for (auto& m : models)
     {
-        m.out = OpenW(m.outPath, L"wb");
+        m.out = streamio::OpenFile(m.outPath, "wb");
         if (!m.out) { std::fprintf(stderr, "ERROR: cannot open output: %s\n", m.outPath.c_str()); return 1; }
         WriteHeader(m, (int)nf, first);
         if (!ReadPoseFrame(m, m.firstFrame)) { std::fprintf(stderr, "ERROR: pose file truncated\n"); return 1; }

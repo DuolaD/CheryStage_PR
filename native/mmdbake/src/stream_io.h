@@ -2,9 +2,13 @@
 #pragma once
 #include <cstddef>
 #include <cstdio>
+#include <string>
 
 namespace streamio
 {
+    // Open a UTF-8 path cross-platform (uses _wfopen on Windows).
+    std::FILE* OpenFile(const std::string& path, const char* mode);
+
     // Turn on waiting reads; `parentPid` is the writer (Blender): stop waiting if it goes away.
     void Enable(unsigned long parentPid);
 

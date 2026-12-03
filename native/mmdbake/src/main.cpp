@@ -55,12 +55,14 @@
 
 namespace saba { extern int g_mmdPhysicsThreads; }
 
+#ifdef _WIN32
 static std::string ToUtf8(const wchar_t* w)
 {
     std::string out;
     saba::TryToUtf8String(std::wstring(w), out);
     return out;
 }
+#endif
 
 static void Usage()
 {
@@ -72,15 +74,16 @@ static void Usage()
 
 int RunScene(const std::string& specPath, int warmup, int settle, float fps, int substeps, float dt, const std::string& fieldsPath, bool interp);
 
-int wmain(int argc, wchar_t** argv)
+static int RunMain(const std::vector<std::string>& args)
 {
+    const int argc = (int)args.size();
     if (argc < 3) { Usage(); return 2; }
-    const bool sceneMode = ToUtf8(argv[1]) == "--scene";
+    const bool sceneMode = args[1] == "--scene";
     if (!sceneMode && argc < 4) { Usage(); return 2; }
 
-    std::string modelPath = ToUtf8(argv[1]);
-    std::string vmdPath   = ToUtf8(argv[2]);
-    std::string outPath   = sceneMode ? std::string() : ToUtf8(argv[3]);
+    std::string modelPath = args[1];
+    std::string vmdPath   = args[2];
+    std::string outPath   = sceneMode ? std::string() : args[3];
     int startFrame = 0, endFrame = -1, warmup = 60, settle = 60, substeps = 10;
     // more than ~8 threads only adds overhead for one model (measured)
     int threads = (int)std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
@@ -93,10 +96,10 @@ int wmain(int argc, wchar_t** argv)
 
     for (int i = sceneMode ? 3 : 4; i < argc; i++)
     {
-        std::string a = ToUtf8(argv[i]);
+        const std::string& a = args[i];
         auto next = [&](void) -> std::string {
             if (i + 1 >= argc) { Usage(); std::exit(2); }
-            return ToUtf8(argv[++i]);
+            return args[++i];
         };
         if (a == "--start") startFrame = std::stoi(next());
         else if (a == "--end") endFrame = std::stoi(next());
@@ -204,8 +207,7 @@ int wmain(int argc, wchar_t** argv)
     std::vector<glm::mat4> restGlobal(boneCount), restLocal(boneCount);
     if (poseMode)
     {
-        std::wstring wp; saba::TryToWString(posePath, wp);
-        pfp = _wfopen(wp.c_str(), L"rb");
+        pfp = streamio::OpenFile(posePath, "rb");
         char magic[8];
         uint32_t ver = 0; int32_t first = 0;
         if (!pfp || streamio::Read(magic, 1, 8, pfp) != 8 || std::memcmp(magic, "MMDPOSE1", 8) != 0
@@ -295,12 +297,7 @@ int wmain(int argc, wchar_t** argv)
     std::printf("frames: %d..%d (%d)\n", startFrame, endFrame, frameCount);
     std::fflush(stdout);
 
-    FILE* fp = nullptr;
-    {
-        std::wstring wout;
-        saba::TryToWString(outPath, wout);
-        fp = _wfopen(wout.c_str(), L"wb");
-    }
+    FILE* fp = streamio::OpenFile(outPath, "wb");
     if (!fp)
     {
         std::fprintf(stderr, "ERROR: cannot open output: %s\n", outPath.c_str());
@@ -469,3 +466,19 @@ int wmain(int argc, wchar_t** argv)
     std::printf("DONE %d frames in %.1f s -> %s\n", frameCount, sec, outPath.c_str());
     return 0;
 }
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv)
+{
+    std::vector<std::string> args;
+    args.reserve(argc);
+    for (int i = 0; i < argc; i++) args.push_back(ToUtf8(argv[i]));
+    return RunMain(args);
+}
+#else
+int main(int argc, char** argv)
+{
+    std::vector<std::string> args(argv, argv + argc);
+    return RunMain(args);
+}
+#endif
