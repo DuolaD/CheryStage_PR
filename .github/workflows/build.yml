@@ -2,20 +2,48 @@ name: Build CheryStage
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+  release:
+    types: [published]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-macos:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Install Ninja
-        run: brew install ninja
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: command -v ninja >/dev/null || brew install ninja
       - name: Build macOS binaries (arm64 & x64)
         run: python3 tools/build.py --target macos-arm64 macos-x64
+      - name: Verify macOS binaries (arm64 & x64)
+        run: |
+          file chery_stage/mmd_bake/bin/mmdbake-macos-arm64 chery_stage/mmd_bake/bin/mmdbake-macos-x64
+          test "$(lipo -archs chery_stage/mmd_bake/bin/mmdbake-macos-arm64)" = "arm64"
+          test "$(lipo -archs chery_stage/mmd_bake/bin/mmdbake-macos-x64)" = "x86_64"
+          set +e
+          out=$(./chery_stage/mmd_bake/bin/mmdbake-macos-arm64 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          test "$rc" -eq 2
+          echo "$out" | grep -q "usage: mmdbake"
       - uses: actions/upload-artifact@v4
         with:
           name: bin-macos
@@ -27,8 +55,41 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Build Windows binaries (x64 & arm64 via MSVC)
         run: python tools/build.py --target windows-x64 windows-arm64 --compiler msvc
+      - name: Verify Windows binaries (x64 & arm64)
+        shell: bash
+        run: |
+          python - <<'EOF'
+          import struct
+          import subprocess
+          import sys
+
+          for path, expected in [
+              ("chery_stage/mmd_bake/bin/mmdbake-windows-x64.exe", 0x8664),
+              ("chery_stage/mmd_bake/bin/mmdbake-windows-arm64.exe", 0xAA64),
+          ]:
+              with open(path, "rb") as f:
+                  f.seek(0x3C)
+                  pe_off = struct.unpack("<I", f.read(4))[0]
+                  f.seek(pe_off)
+                  sig, machine = struct.unpack("<4sH", f.read(6))
+              if sig != b"PE\0\0" or machine != expected:
+                  sys.exit(f"{path}: unexpected PE header (sig={sig!r}, machine=0x{machine:04x})")
+              print(f"OK {path}: PE machine=0x{machine:04x}")
+
+          res = subprocess.run(
+              ["chery_stage/mmd_bake/bin/mmdbake-windows-x64.exe"],
+              capture_output=True,
+              text=True,
+          )
+          print(res.stderr.strip())
+          if res.returncode != 2 or "usage: mmdbake" not in res.stderr:
+              sys.exit(f"Smoke test failed (exit={res.returncode})")
+          EOF
       - uses: actions/upload-artifact@v4
         with:
           name: bin-windows
@@ -41,6 +102,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify tag matches blender_manifest.toml version
+        if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name || github.ref_name }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease || false }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          import sys
+          import tomllib
+
+          tag = os.environ["TAG_NAME"]
+          is_pre = os.environ["IS_PRERELEASE"].lower() == "true"
+          with open("chery_stage/blender_manifest.toml", "rb") as f:
+              version = tomllib.load(f)["version"]
+          expected = f"v{version}"
+          if tag != expected:
+              msg = f"Tag '{tag}' does not match blender_manifest.toml version '{expected}'"
+              if is_pre or "-" in tag[1:]:
+                  print(f"::warning::{msg}")
+              else:
+                  sys.exit(f"ERROR: {msg}")
+          else:
+              print(f"OK: tag '{tag}' matches blender_manifest.toml version '{version}'")
+          EOF
       - uses: actions/download-artifact@v4
         with:
           pattern: bin-*
@@ -52,7 +141,73 @@ jobs:
         run: |
           python3 tools/pack.py --strict
           python3 tools/pack.py --split-platforms --strict
+      - name: Verify packaged extension zips
+        run: |
+          python3 - <<'EOF'
+          import glob
+          import sys
+          import tomllib
+          import zipfile
+
+          with open("chery_stage/blender_manifest.toml", "rb") as f:
+              declared_platforms = tomllib.load(f)["platforms"]
+          expected_count = 1 + len(declared_platforms)
+          zips = sorted(glob.glob("dist/*.zip"))
+          print("Generated zips:", zips)
+          if len(zips) != expected_count:
+              sys.exit(f"Expected {expected_count} zip files (1 combined + {len(declared_platforms)} split), got {len(zips)}: {zips}")
+          for zp in zips:
+              with zipfile.ZipFile(zp) as z:
+                  names = set(z.namelist())
+                  if "blender_manifest.toml" not in names:
+                      sys.exit(f"{zp}: missing blender_manifest.toml")
+                  manifest = tomllib.loads(z.read("blender_manifest.toml").decode("utf-8"))
+                  bins = sorted(n for n in names if n.startswith("mmd_bake/bin/") and not n.endswith("/"))
+                  expected_bins = {
+                      f"mmd_bake/bin/mmdbake-{p}{'.exe' if p.startswith('windows-') else ''}"
+                      for p in manifest["platforms"]
+                  }
+                  print(f"  {zp}: platforms={manifest['platforms']}, bins={bins}")
+                  if set(bins) != expected_bins:
+                      sys.exit(f"{zp}: binary mismatch (got {bins}, expected {sorted(expected_bins)})")
+                  for b in bins:
+                      if not b.endswith(".exe"):
+                          mode = (z.getinfo(b).external_attr >> 16) & 0o777
+                          if (mode & 0o111) == 0:
+                              sys.exit(f"{zp}: {b} is not executable (mode={oct(mode)})")
+          EOF
       - uses: actions/upload-artifact@v4
         with:
           name: cherystage-dist
           path: dist/*.zip
+
+  release:
+    needs: [package]
+    if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cherystage-dist
+          path: dist
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          shopt -s nullglob
+          assets=(dist/*.zip)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "ERROR: No zip assets found in dist/" >&2
+            exit 1
+          fi
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists; uploading assets (preserving release notes)..."
+            gh release upload "$TAG_NAME" "${assets[@]}" --clobber
+          else
+            echo "Release $TAG_NAME does not exist; creating release with generated notes..."
+            gh release create "$TAG_NAME" "${assets[@]}" --title "$TAG_NAME" --generate-notes
+          fi
