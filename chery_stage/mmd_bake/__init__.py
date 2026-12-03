@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """CheryStage - MMD Physics Bake module
 
-Runs the bundled mmdbake.exe (saba + Bullet, MMD-style physics) on an MMD Tools model
+Runs the bundled mmdbake solver (saba + Bullet, MMD-style physics) on an MMD Tools model
 (read from the scene) and its motion, then writes the simulated physics bones as plain
 keyframes. Blender's own rigid body system is not used.
 """
 
 import os
+import platform
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -23,7 +25,42 @@ from . import progress_hud
 from . import scene_model
 
 ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
-EXE_PATH = os.path.join(ADDON_DIR, "bin", "mmdbake.exe")
+
+
+def current_platform():
+    sys_map = {"darwin": "macos"}
+    arch_map = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "aarch32": "arm32"}
+    s = sys_map.get(platform.system().lower(), platform.system().lower())
+    m = arch_map.get(platform.machine().lower(), platform.machine().lower())
+    return f"{s}-{m}"
+
+
+def _ensure_executable(path):
+    if sys.platform == "win32" or not os.path.isfile(path):
+        return
+    try:
+        mode = os.stat(path).st_mode
+        if not (mode & 0o111):
+            os.chmod(path, mode | 0o755)
+    except OSError:
+        pass
+
+
+def find_baker_executable():
+    """Return path to the native mmdbake binary for the current OS/arch."""
+    bin_dir = os.path.join(ADDON_DIR, "bin")
+    plat = current_platform()
+    ext = ".exe" if sys.platform == "win32" else ""
+    candidates = [os.path.join(bin_dir, f"mmdbake-{plat}{ext}")]
+    if sys.platform == "darwin":
+        candidates.append(os.path.join(bin_dir, "mmdbake-macos"))
+    elif sys.platform == "win32" and plat == "windows-x64":
+        candidates.append(os.path.join(bin_dir, "mmdbake.exe"))
+    for p in candidates:
+        if os.path.isfile(p):
+            _ensure_executable(p)
+            return p
+    return candidates[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -705,7 +742,7 @@ class CHERY_OT_mmd_bake(bpy.types.Operator):
         with open(spec, "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
         scene_fps = scene.render.fps / (scene.render.fps_base or 1.0)
-        self._args = [EXE_PATH, "--scene", spec] + self._common_args(s) + [
+        self._args = [self._exe_path, "--scene", spec] + self._common_args(s) + [
             "--dt", repr(1.0 / scene_fps), "--stream", str(os.getpid())]
         self._tmp += poses + outs + [spec] + ([coll] if coll else []) + ([fpath] if fpath else [])
         self._scene_arms = [a for _r, a in models]
@@ -745,9 +782,10 @@ class CHERY_OT_mmd_bake(bpy.types.Operator):
         self._tmp = []
         self._scene_arms = None
         s = self._settings = context.scene.chery_mmd_bake
+        self._exe_path = find_baker_executable()
         if self.scene_mode:
-            if not os.path.isfile(EXE_PATH):
-                self.report({"ERROR"}, f"找不到 {EXE_PATH}")
+            if not os.path.isfile(self._exe_path):
+                self.report({"ERROR"}, f"找不到当前平台（{current_platform()}）的物理求解器：{self._exe_path}")
                 return {"CANCELLED"}
             if self._execute_scene(context) is None:
                 self._remove_tmp()
@@ -759,8 +797,8 @@ class CHERY_OT_mmd_bake(bpy.types.Operator):
             self.report({"ERROR"}, "先选中 MMD 模型")
             return {"CANCELLED"}
         from_blender = s.source == "BLENDER"
-        if not os.path.isfile(EXE_PATH):
-            self.report({"ERROR"}, f"找不到 {EXE_PATH}")
+        if not os.path.isfile(self._exe_path):
+            self.report({"ERROR"}, f"找不到当前平台（{current_platform()}）的物理求解器：{self._exe_path}")
             return {"CANCELLED"}
         stamp = int(time.time())
         if not self._clean_rig(context, self._root):
@@ -782,7 +820,7 @@ class CHERY_OT_mmd_bake(bpy.types.Operator):
                 return {"CANCELLED"}
 
         self._out = os.path.join(tempfile.gettempdir(), f"mmdbake_{stamp}.mbk")
-        args = [EXE_PATH, pmx, vmd, self._out] + self._common_args(s)
+        args = [self._exe_path, pmx, vmd, self._out] + self._common_args(s)
         scene = context.scene
         f0, f1 = (s.start, max(s.start, s.end)) if s.use_range else (scene.frame_start, scene.frame_end)
         fobs = pose_input.scene_fields(scene) if s.use_fields else []
@@ -831,13 +869,16 @@ class CHERY_OT_mmd_bake(bpy.types.Operator):
     def _start_proc(self):
         import threading
 
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        exe = self._args[0]
+        _ensure_executable(exe)
+        kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT}
+        if sys.platform == "win32":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         self._t_proc = time.time()
         try:
-            self._proc = subprocess.Popen(self._args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                          creationflags=flags)
+            self._proc = subprocess.Popen(self._args, **kwargs)
         except OSError as e:
-            self.report({"ERROR"}, f"无法运行 mmdbake.exe：{e}")
+            self.report({"ERROR"}, f"无法运行 {os.path.basename(exe)}：{e}")
             return False
         threading.Thread(target=self._reader, daemon=True).start()
         return True
@@ -1126,7 +1167,7 @@ def _draw_advanced(lay, s):
         sub.prop(s, "frame_offset")
     if s.keep_mbk:   # debug option, set from Python; shown only so it can be switched off again
         body.prop(s, "keep_mbk")
-        body.label(text="中间文件保存在 %TEMP%\\mmdbake_*，不会自动删除", icon="INFO")
+        body.label(text=f"中间文件保存在 {tempfile.gettempdir()} 下的 mmdbake_*，不会自动删除", icon="INFO")
 
 
 def _draw_layers(lay, arm):

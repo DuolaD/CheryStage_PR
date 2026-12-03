@@ -11,7 +11,7 @@ type = "add-on"
 tags = ["Animation", "Bake", "Physics", "Render", "Pipeline"]
 
 blender_version_min = "5.0.0"
-platforms = ["windows-x64"]
+platforms = ["windows-x64", "windows-arm64", "macos-arm64", "macos-x64"]
 
 license = [
     "SPDX:GPL-2.0-or-later",
