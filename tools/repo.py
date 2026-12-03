@@ -62,7 +62,7 @@ def build(blender):
     os.makedirs(REPO)
     for src in zips:
         shutil.copy2(src, REPO)
-    run([blender, "--factory-startup", "--command", "extension", "server-generate",
+    run([blender, "--background", "--factory-startup", "--command", "extension", "server-generate",
          "--repo-dir", REPO, "--html"])
     for f in ("index.json", "index.html"):
         if not os.path.isfile(os.path.join(REPO, f)):
