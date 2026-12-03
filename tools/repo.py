@@ -16,6 +16,7 @@ Blender is found via --blender, the BLENDER environment variable, or `blender` o
 """
 
 import argparse
+import glob
 import os
 import re
 import shutil
@@ -41,26 +42,34 @@ def version():
 
 def find_blender(arg):
     exe = arg or os.environ.get("BLENDER") or shutil.which("blender")
+    if not exe and sys.platform == "darwin":
+        mac_app = "/Applications/Blender.app/Contents/MacOS/Blender"
+        if os.path.isfile(mac_app):
+            exe = mac_app
     if not exe or not os.path.isfile(exe):
-        sys.exit("Blender not found: pass --blender C:/path/blender.exe or set BLENDER")
+        sys.exit("Blender not found: pass --blender /path/to/blender or set BLENDER")
     return exe
 
 
 def build(blender):
-    zip_name = f"CheryStage_v{version()}.zip"
-    src = os.path.join(DIST, zip_name)
-    if not os.path.isfile(src):
-        sys.exit(f"{zip_name} missing: run `python tools/pack.py` first")
+    ver = version()
+    combined = os.path.join(DIST, f"CheryStage_v{ver}.zip")
+    split = sorted(p for p in glob.glob(os.path.join(DIST, f"CheryStage_v{ver}-*.zip")) if os.path.isfile(p))
+    zips = split if split else ([combined] if os.path.isfile(combined) else [])
+    if not zips:
+        sys.exit(f"CheryStage_v{ver}*.zip missing: run `python tools/pack.py` first")
     shutil.rmtree(REPO, ignore_errors=True)
     os.makedirs(REPO)
-    shutil.copy2(src, REPO)   # only the latest version is offered
+    for src in zips:
+        shutil.copy2(src, REPO)
     run([blender, "--factory-startup", "--command", "extension", "server-generate",
          "--repo-dir", REPO, "--html"])
     for f in ("index.json", "index.html"):
         if not os.path.isfile(os.path.join(REPO, f)):
             sys.exit(f"server-generate did not write {f}")
-    print(f"OK -> {os.path.relpath(REPO, ROOT)} ({zip_name})")
-    return zip_name
+    names = ", ".join(os.path.basename(p) for p in zips)
+    print(f"OK -> {os.path.relpath(REPO, ROOT)} ({names})")
+    return f"v{ver}"
 
 
 def publish(zip_name):
