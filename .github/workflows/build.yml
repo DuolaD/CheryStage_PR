@@ -1,0 +1,58 @@
+name: Build CheryStage
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: brew install ninja
+      - name: Build macOS binaries (arm64 & x64)
+        run: python3 tools/build.py --target macos-arm64 macos-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-macos
+          path: |
+            chery_stage/mmd_bake/bin/mmdbake-macos-arm64
+            chery_stage/mmd_bake/bin/mmdbake-macos-x64
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows binaries (x64 & arm64 via MSVC)
+        run: python tools/build.py --target windows-x64 windows-arm64 --compiler msvc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-windows
+          path: |
+            chery_stage/mmd_bake/bin/mmdbake-windows-x64.exe
+            chery_stage/mmd_bake/bin/mmdbake-windows-arm64.exe
+
+  package:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-*
+          path: chery_stage/mmd_bake/bin
+          merge-multiple: true
+      - name: Ensure Unix executable permissions
+        run: chmod +x chery_stage/mmd_bake/bin/mmdbake-macos-*
+      - name: Package combined and split-platform extension zips
+        run: |
+          python3 tools/pack.py --strict
+          python3 tools/pack.py --split-platforms --strict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cherystage-dist
+          path: dist/*.zip
