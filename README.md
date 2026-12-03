@@ -1,193 +1,195 @@
 # CheryStage
 
-一站式 MMD 工作流 Blender 插件。
+English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
+
+A Blender add-on for MMD workflows: keyframe easing, physics baking, and render export.
 
 > [!WARNING]
-> 插件目前处于前期开发阶段，可能存在较多 BUG 和不便于操作的地方，包括但不限于：
+> This add-on is in early development and still has bugs and rough edges, including:
 >
-> - 无法读取到模型数据或动作文件路径
-> - 缓动异常
-> - 无法运行
-> - 物理效果与 MMD / MMM 原版存在差异
-> - 部分模型的骨骼无法正确匹配，导致物理不生效或姿势错误
-> - 烘焙会静音原动作中物理骨骼的通道（删除物理层即可恢复）
-> - 长动画烘焙时内存占用较高
-> - 场景物理（多模型、场景碰撞体）目前处于测试阶段
+> - Failure to locate model data or motion file paths
+> - Easing errors
+> - Startup or runtime failures
+> - Physics results that differ from original MMD or MMM
+> - Bones on some models failing to match, which breaks physics or causes wrong poses
+> - Muted physics bone channels in the original action after baking (delete the physics layer to restore them)
+> - High memory usage when baking long animations
+> - Scene physics (multiple models and scene colliders) still in beta
 >
-> 使用前请备份 .blend 文件。遇到问题欢迎在 [Issues](../../issues) 反馈。
+> Back up your `.blend` files before using it, and report problems on [Issues](../../issues).
 
-## 功能
+## Features
 
-- **关键帧缓动库**：36 种缓动预设，可在曲线编辑器、动画摄影表、3D 视图中使用，`Alt + E` 呼出
-- **MMD 物理烘焙**：用外置的 MMD 式 Bullet 物理（[saba](https://github.com/benikabocha/saba) + [Bullet](https://github.com/bulletphysics/bullet3)）烘焙物理骨骼，可按 Blender 中的动作烘焙（边读取边计算），结果放在独立的 NLA 物理层，可在调整层上用少量关键帧修正；支持力场、多模型与场景碰撞体（测试阶段）
-- **渲染导出**：输出类型、分辨率、帧率（含时间拉伸）、透明背景、输出位置
-- **自动更新**：通过 Blender 扩展存储库安装，有新版本时自动提示
+- Keyframe easing library: 36 easing presets in the Graph Editor, Dope Sheet, and 3D Viewport sidebars; press `Alt + E` in the Graph Editor or Dope Sheet to open the popup.
+- MMD physics bake: bakes physics bones using an external MMD-style Bullet solver ([saba](https://github.com/benikabocha/saba) and [Bullet](https://github.com/bulletphysics/bullet3)). It can read poses directly from Blender actions (streaming poses while simulating) and write results to a separate NLA physics track where an optional adjust layer lets you tweak motion with sparse keyframes. Force fields work in both Single and Scene modes, while multi-model baking and scene colliders are in beta.
+- Render export: sets output type, resolution, frame rate (with time stretching), transparent background, and output location.
+- Automatic updates: install through the Blender extension repository to get update prompts in Blender when a new version ships.
 
-## 要求
+## Requirements
 
-- Blender 5.0+
-- Windows（x64 / ARM64）或 macOS（Apple Silicon ARM64 / Intel x64）
-- [MMD Tools](https://mmd-blender.fandom.com/wiki/MMD_Tools)（用于导入模型和动作）
+- Blender 5.0 or newer
+- Windows (x64 or ARM64) or macOS (Apple Silicon ARM64 or Intel x64)
+- [MMD Tools](https://mmd-blender.fandom.com/wiki/MMD_Tools) for importing models and motions
 
-## 安装
+## Installation
 
-### 从扩展存储库安装（推荐，可自动更新）
+### From the extension repository (recommended for automatic updates)
 
-存储库地址：
+Repository URL:
 
 ```
 https://cherysui.github.io/CheryStage/index.json
 ```
 
-1. 偏好设置 → 系统 中开启 **允许联机访问**
-2. 编辑 → 偏好设置 → 获取扩展 → 右上角 **存储库** 下拉菜单 → **+** → **添加远程存储库**
-3. URL 填上面的地址，勾选 **启动时检查更新**
-4. 在获取扩展中搜索 **CheryStage**，点击安装
+1. Open **Preferences > System** and enable **Allow Online Access**.
+2. Go to **Edit > Preferences > Get Extensions**, open the **Repositories** menu at the top right, and select **+** > **Add Remote Repository**.
+3. Paste the URL above and enable **Check for Updates on Startup**.
+4. Search for **CheryStage** under **Get Extensions** and click **Install**.
 
-之后有新版本时，Blender 会在获取扩展页面提示更新，点击即可升级。
+When updates ship, Blender shows an update prompt on the **Get Extensions** page.
 
-### 从文件安装
+### From a release archive
 
-从 [Releases](../../releases) 下载 `CheryStage_vX.Y.Z.zip`，在 Blender 中：编辑 → 偏好设置 → 获取扩展 → 右上角下拉菜单 → 从磁盘安装。这种方式不会自动更新。
+Download `CheryStage_vX.Y.Z.zip` from [Releases](../../releases), then open **Edit > Preferences > Get Extensions**, click the top-right menu, and choose **Install from Disk**. Archives installed this way do not update automatically.
 
-如果之前是从文件安装的，改用扩展存储库前先在 偏好设置 → 插件 中卸载旧版本。
+If you previously installed from disk and want to switch to the extension repository, uninstall the old version in **Preferences > Add-ons** first.
 
-## 使用
+## Usage
 
-插件面板位于 3D 视图侧栏（`N`）的 **CheryStage** 标签页。
+Open the **CheryStage** tab in the 3D Viewport sidebar (`N`). UI labels inside Blender are currently in Chinese.
 
-### MMD 物理烘焙
+### MMD physics bake
 
-面板顶部有两个页签：
+The panel has two tabs at the top:
 
-| 页签 | 说明 |
+| Tab | Purpose |
 |---|---|
-| 单人 | 烘焙选中的模型 |
-| 场景 | 一次烘焙场景中的多个模型，并与场景碰撞体互动（测试阶段） |
+| Single | Bakes physics for the selected model |
+| Scene | Bakes multiple models together with scene colliders (beta) |
 
-日常只需要选模型、选质量、烘焙；预热、线程数等在底部折叠的 **高级** 里。
+For everyday bakes, pick a model, choose a quality preset, and run the bake. Warmup frames, thread count, and frame offset options stay folded under **Advanced** at the bottom.
 
-#### 单人
+#### Single
 
-1. 用 MMD Tools 导入模型和动作（VMD 或在 Blender 中 K 帧）
-2. 选中模型，打开 **MMD 物理烘焙** 面板的 **单人** 页签
-3. 选择动作来源和质量，点击 **烘焙物理**
+1. Import a model and motion with MMD Tools (either a VMD file or keyframes animated in Blender).
+2. Select the model and open the **Single** tab under **MMD Physics Bake**.
+3. Pick a motion source and quality preset, then click **Bake Physics**.
 
-| 动作来源 | 说明 |
+| Motion source | Behavior |
 |---|---|
-| Blender 动作（默认） | 逐帧读取 Blender 中的实际姿势，包含手 K 修改、IK、约束 |
-| VMD 文件 | 读取原始 VMD，速度更快，但不包含 Blender 中的修改；需要 PMX 和 VMD 文件（会自动检测，可手动选择） |
+| Blender Action (default) | Reads the evaluated pose per frame from Blender, including hand-keyed edits, IK, and constraints |
+| VMD File | Reads the raw VMD file directly; runs faster, but ignores edits made in Blender and requires PMX and VMD paths (auto-detected with manual override) |
 
-按 Blender 动作烘焙时，骨骼、刚体、关节直接读取场景中的 MMD Tools 模型，不需要 PMX 文件，在 Blender 中对刚体和关节的修改也会生效。场景中没有刚体的模型（导入时未勾选物理）才会改用 PMX 文件。已 Build 物理的模型会自动 Clean。
+When baking from a Blender action, the solver reads bones, rigid bodies, and joints directly from the MMD Tools objects in the scene, so you do not need a PMX file and any edits you made to rigid bodies or joints in Blender take effect. It falls back to a PMX file only if the scene has no rigid bodies for that model (for instance, when imported without physics). If physics are already built on the rig, the add-on cleans them automatically before baking.
 
-#### 质量
+#### Quality
 
-| 质量 | 说明 |
+| Preset | Behavior |
 |---|---|
-| 经典 | 纯 MMD 式物理，与 1.9.0 及更早版本的默认一致；摆动最大，动作很快时容易穿模、甩飞 |
-| 标准（默认） | 适合大多数动作 |
-| 高烈度 | 动作很快、很剧烈时使用；穿模和甩飞更少，烘焙时间更长（实测约 2.5 倍） |
-| 自定义 | 自己调整下面四项 |
+| Classic | Pure MMD-style physics matching defaults in 1.9.0 and earlier; maximum swing, though fast motion can clip or fling bones |
+| Standard (default) | Balanced for most motions |
+| Intense | Intended for very fast or violent motion; reduces clipping and flinging, and takes roughly 2.5x longer in testing |
+| Custom | Lets you adjust the four parameters below |
 
-| 自定义参数 | 说明 |
+| Custom parameter | Description |
 |---|---|
-| 物理步频 | 物理每秒步数，越高越稳越慢 |
-| 跟随身体 | 头发、裙子等物理链每个子步直接跟随所挂身体部位移动的比例；越大越不容易被甩飞，但摆动越少，0 = 不跟随 |
-| 求解迭代 | 关节求解迭代次数，越高关节越不容易被拉过角度限制，烘焙越慢 |
-| 高速动作平滑 | 跟随骨骼的刚体在子步之间平滑移动，而不是每帧一步跳到位，减少快速动作时的穿模 |
+| Physics rate | Internal physics steps per second; higher values are more stable and slower |
+| Follow body | Fraction of the parent body's movement applied directly to hair or skirt chains on each substep; higher values reduce flinging at the cost of less swing (`0` disables following) |
+| Solver iterations | Constraint solver iteration count; higher values resist joint angle limit stretching and take longer to bake |
+| Smooth fast motion | Moves bone-driven rigid bodies across substeps instead of snapping once per frame to reduce clipping during fast motion |
 
-子步数按物理步频和帧率自动决定。
+The solver calculates substep counts automatically from the physics rate and scene frame rate.
 
-#### 场景（测试阶段）
+#### Scene (beta)
 
-所有模型和碰撞体放在同一个物理世界中计算，各模型按在场景中的位置模拟，结果分别写入各自的物理层。动作来源固定为 Blender 动作。
+All selected models and colliders run in a single physics world at their current scene positions, and each model's result writes to its own physics layer. The motion source is fixed to Blender Action.
 
-- **模型**：列出场景中所有 MMD 模型，可逐个勾选是否参与烘焙
-- **碰撞体**：在 Blender 的刚体面板中设为 **被动** 的网格物体（MMD Tools 生成的刚体除外）。碰撞形状按刚体面板设置（盒、球、胶囊、圆柱、圆锥、凸包、网格），支持动画
-- **模型之间碰撞**：默认关闭；开启后不同模型的刚体会相互碰撞
-- **默认地面**：是否保留 MMD 的地面
+- Models: lists all MMD models in the scene so you can check which ones to include.
+- Colliders: any mesh object set to **Passive** in Blender's Rigid Body panel (excluding rigid bodies generated by MMD Tools). Collider shapes follow the Rigid Body panel settings (Box, Sphere, Capsule, Cylinder, Cone, Convex Hull, Mesh) and support animation.
+- Inter-model collision: off by default; when enabled, rigid bodies from different models collide with each other.
+- Default ground: controls whether the MMD ground plane is enabled.
 
-碰撞体只会推开模型的刚体，不会被模型推动。
+Scene colliders push the models' rigid bodies, while models do not move the colliders.
 
-#### 力场
+#### Force fields
 
-场景中的力场会作用于物理刚体，单人和场景页签都适用。
+Scene force fields act on physics rigid bodies in both Single and Scene modes.
 
-- 支持的类型：风、力、涡流、湍流；形状支持点和平面，衰减支持球形、管状、锥形，包括最小 / 最大距离
-- 强度、位置、方向可以做动画；刚体世界的效果器权重（全部、各类型、效果器集合）同样生效
-- 场景中有力场时，面板会显示开关和 **强度**（所有力场的倍率）
-- 动作来源为 VMD 文件时，力场固定为当前帧的状态
+- Supported types: Wind, Force, Vortex, and Turbulence; point and plane shapes; spherical, tube, and cone falloffs, including min and max distance.
+- Force fields support animated strength, location, and orientation, and the rigid body world's effector weights (overall, per type, and effector collection) apply as well.
+- When force fields exist in the scene, the panel shows a toggle and a global **Strength** multiplier.
+- With VMD File as the motion source, force fields stay fixed at their state on the current frame.
 
-#### 写入方式与帧步长
+#### Output mode and frame step
 
-烘焙按钮上方可选择结果写到哪里，以及关键帧的密度：
+Controls above the bake button choose where keyframes go and how densely they are written:
 
-| 选项 | 说明 |
+| Option | Behavior |
 |---|---|
-| 写入：物理层（默认） | 写入独立的 NLA 物理层，原动作不变，可开关、删除、加调整层 |
-| 写入：动作 | 直接写成原动作里的关键帧：替换烘焙范围内物理骨骼的关键帧，范围外的关键帧及其手柄保留；已有的物理层会被删除 |
-| 帧步长 | 每隔几帧打一个关键帧，1 = 每帧，最后一帧总会打。步长越大越方便手调，但快速摆动的细节会被抹平 |
+| Write: Physics Layer (default) | Writes to a separate NLA physics layer without modifying the original action; can be toggled, deleted, or adjusted |
+| Write: Action | Writes directly into the original action, replaces physics bone keys within the baked range, keeps keys and handles outside it, and deletes any existing physics layer |
+| Frame step | Places one keyframe every N frames (`1` keys every frame, and the last frame is always keyed); larger steps are easier to edit by hand, though they smooth out fast swing details |
 
-#### 动画层
+#### Animation layers
 
-写入方式为物理层时，烘焙结果放在名为 `CheryStage 物理层` 的 NLA 轨道上，原动作不会被修改。
+When writing to the physics layer, baked keyframes go onto an NLA track named `CheryStage 物理层`, and the original action stays untouched.
 
-- 物理层可在面板中开关；关闭后回到原动作的效果
-- 原动作中已有的物理骨骼通道会被静音，不会删除
-- 重新烘焙会替换物理层
-- 删除物理层会移除轨道和物理动作，并恢复被静音的通道
+- You can toggle the physics layer in the panel; disabling it reverts to the original action.
+- Baking mutes existing physics-bone channels in the original action instead of deleting them.
+- Re-baking replaces the physics layer.
+- Deleting the physics layer removes the track and physics action and unmutes the original channels.
 
-#### 调整层
+#### Adjust layer
 
-物理层每帧都有关键帧，不便手动修改。调整层放在物理层上方，用少量关键帧修正物理效果：
+Because the physics layer has dense keyframes, direct manual edits are tedious. An adjust layer sits above the physics layer so you can correct physics with a few keyframes:
 
-1. 烘焙后在面板中点击 **新建调整层**，会进入调整层编辑
-2. 在姿态模式下摆动物理骨骼并 K 帧；时间线上只显示调整层的关键帧
-3. 点击 **完成编辑** 回到原来的动作
+1. After baking, click **New Adjust Layer** in the panel to enter edit mode for that layer.
+2. Adjust physics bones in Pose Mode and insert keyframes; the timeline shows only the adjust layer's keyframes.
+3. Click **Done** to return to the regular action.
 
-调整层记录的是相对物理结果的偏移（NLA 合并模式），重新烘焙物理后修正依然有效。调整层可单独开关和删除，删除物理层不会删除调整层。
+The adjust layer stores offsets relative to the baked physics (NLA Combine mode), so your edits survive re-bakes. You can toggle or delete the adjust layer independently, and deleting the physics layer leaves the adjust layer intact.
 
-#### 高级
+#### Advanced
 
-| 参数 | 说明 |
+| Setting | Description |
 |---|---|
-| 预热过渡帧 / 静置帧 | 开始前让物理稳定的帧数 |
-| 物理线程数 | 0 = 自动（最多 8），1 = 单线程 |
-| 自动对齐帧 / 帧偏移 | 仅 VMD：VMD 帧与 Blender 帧的对应 |
+| Warmup transition / settle frames | Frames used to blend in and let physics settle before recording |
+| Physics threads | `0` for auto (up to 8 threads), `1` for single-threaded |
+| Auto frame offset / Frame offset | VMD only: aligns VMD frames to Blender frames |
 
-限制：单人模式只模拟模型自身的刚体，与场景物体的碰撞需使用场景页签；修改动作后需重新烘焙；按 Blender 动作烘焙时，读取动作约 7 ms / 帧。
+Limitations: Single mode simulates only the selected model's own rigid bodies, so scene collisions require the Scene tab; changing an action requires re-baking; when baking from a Blender action, pose sampling takes roughly 7 ms per frame.
 
-## 构建
+## Build from source
 
-需要 Git、CMake、Python 3，以及对应平台的 C++ 工具链（Windows 可用 MinGW-w64 / llvm-mingw / MSVC，macOS 可用 Xcode Command Line Tools + Ninja）。
+Requires Git, CMake, Python 3, and a C++ toolchain for the target platform (MinGW-w64, llvm-mingw, or MSVC on Windows; Xcode Command Line Tools and Ninja on macOS).
 
 ```bash
 git clone https://github.com/CherySui/CheryStage.git
 cd CheryStage
-python tools/build.py                # 仅构建当前系统架构
-python tools/build.py --target all   # 构建当前主机支持的所有目标平台
-python tools/pack.py                 # 打成通用多平台 zip，或加 --split-platforms 按平台分包
+python tools/build.py                # Build for the current host architecture
+python tools/build.py --target all   # Build all targets supported on this host
+python tools/pack.py                 # Package a combined multi-platform zip (add --split-platforms for per-platform zips)
 ```
 
-`build.py` 会拉取子模块、应用 `native/mmdbake/patches/` 中的补丁并编译对应平台的求解器到 `chery_stage/mmd_bake/bin/`（`mmdbake-<platform>[.exe]`）；`pack.py` 生成 `dist/CheryStage_vX.Y.Z.zip`。
+`build.py` checks out submodules, applies patches in `native/mmdbake/patches/`, and builds the native solver binaries into `chery_stage/mmd_bake/bin/` (`mmdbake-<platform>[.exe]`). `pack.py` outputs `dist/CheryStage_vX.Y.Z.zip`.
 
-发布到扩展仓库（GitHub Pages，`gh-pages` 分支）：
+To generate and publish the Blender extension repository (GitHub Pages, `gh-pages` branch):
 
 ```bash
-python tools/repo.py --blender C:/path/to/blender.exe          # 生成 dist/repo/
-python tools/repo.py --blender C:/path/to/blender.exe --push   # 生成并推送到 gh-pages
+python tools/repo.py --blender C:/path/to/blender.exe          # Build dist/repo/
+python tools/repo.py --blender C:/path/to/blender.exe --push   # Build and push to gh-pages
 ```
 
-## 目录
+## Directory layout
 
 ```
-chery_stage/          Blender 插件
-native/mmdbake/       物理烘焙程序（C++）
-  patches/            对 saba / Bullet 的补丁
-  third_party/        saba、Bullet（子模块）
-tools/                构建与打包脚本
+chery_stage/          Blender add-on
+native/mmdbake/       Native physics baker (C++)
+  patches/            Patches for saba and Bullet
+  third_party/        saba and Bullet (git submodules)
+tools/                Build, packaging, and repo scripts
 ```
 
-## 许可证
+## License
 
-[GPL-2.0-or-later](LICENSE)。第三方组件：saba（MIT）、Bullet（zlib）。
+[GPL-2.0-or-later](LICENSE). Third-party components: saba (MIT), Bullet (zlib).
