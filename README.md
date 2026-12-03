@@ -26,7 +26,7 @@
 ## 要求
 
 - Blender 5.0+
-- Windows x64
+- Windows（x64 / ARM64）或 macOS（Apple Silicon ARM64 / Intel x64）
 - [MMD Tools](https://mmd-blender.fandom.com/wiki/MMD_Tools)（用于导入模型和动作）
 
 ## 安装
@@ -159,16 +159,17 @@ https://cherysui.github.io/CheryStage/index.json
 
 ## 构建
 
-需要 Git、CMake、Ninja、MinGW-w64 g++、Python 3。
+需要 Git、CMake、Python 3，以及对应平台的 C++ 工具链（Windows 可用 MinGW-w64 / llvm-mingw / MSVC，macOS 可用 Xcode Command Line Tools + Ninja）。
 
 ```bash
 git clone https://github.com/CherySui/CheryStage.git
 cd CheryStage
-python tools/build.py
-python tools/pack.py
+python tools/build.py                # 仅构建当前系统架构
+python tools/build.py --target all   # 构建当前主机支持的所有目标平台
+python tools/pack.py                 # 打成通用多平台 zip，或加 --split-platforms 按平台分包
 ```
 
-`build.py` 会拉取子模块、应用 `native/mmdbake/patches/` 中的补丁并编译 `mmdbake.exe`；`pack.py` 生成 `dist/CheryStage_vX.Y.Z.zip`。
+`build.py` 会拉取子模块、应用 `native/mmdbake/patches/` 中的补丁并编译对应平台的求解器到 `chery_stage/mmd_bake/bin/`（`mmdbake-<platform>[.exe]`）；`pack.py` 生成 `dist/CheryStage_vX.Y.Z.zip`。
 
 发布到扩展仓库（GitHub Pages，`gh-pages` 分支）：
 
